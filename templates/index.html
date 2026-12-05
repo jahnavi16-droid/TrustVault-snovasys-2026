@@ -1,0 +1,260 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrustVault</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #0f172a; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+    input, select, button { padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.9rem; }
+    button { background: #0f172a; color: #fff; border: none; cursor: pointer; }
+    button.secondary { background: #475569; }
+    button.danger { background: #b91c1c; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.82rem; }
+    .doc-item { border-top: 1px solid #e2e8f0; padding-top: 0.75rem; margin-top: 0.75rem; }
+  </style>
+</head>
+<body>
+  <h1>TrustVault</h1>
+  <p>Zero-trust document sharing with server-enforced view/download permissions, immediate revocation, and append-only audit logs.</p>
+
+  <div class="card">
+    <h2>Account</h2>
+    <div id="auth-status">Checking session...</div>
+    <div class="row">
+      <input id="auth-username" type="text" placeholder="Username" />
+      <input id="auth-password" type="password" placeholder="Password (min 8 chars)" />
+      <button onclick="authAction('login')">Log In</button>
+      <button class="secondary" onclick="authAction('signup')">Sign Up</button>
+      <button class="secondary" onclick="authAction('logout')">Log Out</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Upload Document</h2>
+    <div class="row">
+      <input id="doc-title" type="text" placeholder="Document title" />
+      <input id="doc-file" type="file" />
+      <button onclick="uploadDoc()">Upload</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Documents</h2>
+    <button class="secondary" onclick="loadDocuments()">Refresh Documents</button>
+    <div id="documents-list"></div>
+  </div>
+
+  <div class="card">
+    <h2>Viewer / Output</h2>
+    <pre id="output-box">Ready.</pre>
+  </div>
+
+  <div class="card">
+    <h2>Audit Log</h2>
+    <div class="row">
+      <input id="audit-doc-id" type="text" placeholder="Optional Document UUID" style="width: 300px;" />
+      <button class="secondary" onclick="loadAuditLogs()">Load Audit Logs</button>
+    </div>
+    <pre id="audit-box">No logs loaded yet.</pre>
+  </div>
+
+  <script>
+    function getCookie(name) {
+      const value = `; ${document.cookie}`;
+      const parts = value.split(`; ${name}=`);
+      if (parts.length === 2) return parts.pop().split(";").shift();
+      return "";
+    }
+
+    async function api(url, options = {}) {
+      await fetch("/api/auth/csrf/", { credentials: "include" });
+      const headers = options.headers || {};
+      if (!(options.body instanceof FormData)) {
+        headers["Content-Type"] = "application/json";
+      }
+      const csrf = getCookie("csrftoken");
+      if (csrf) headers["X-CSRFToken"] = csrf;
+
+      const res = await fetch(url, { ...options, headers, credentials: "include" });
+      const contentType = res.headers.get("content-type") || "";
+      if (contentType.includes("application/json")) {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || JSON.stringify(data));
+        return data;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res;
+    }
+
+    function showOutput(obj) {
+      document.getElementById("output-box").textContent =
+        typeof obj === "string" ? obj : JSON.stringify(obj, null, 2);
+    }
+
+    async function authAction(kind) {
+      try {
+        if (kind === "logout") {
+          await api("/api/auth/logout/", { method: "POST" });
+          document.getElementById("auth-status").textContent = "Logged out.";
+          showOutput("Logged out.");
+          return;
+        }
+        const username = document.getElementById("auth-username").value;
+        const password = document.getElementById("auth-password").value;
+        const data = await api(`/api/auth/${kind}/`, {
+          method: "POST",
+          body: JSON.stringify({ username, password }),
+        });
+        document.getElementById("auth-status").textContent = `Signed in as ${data.username}`;
+        showOutput(data);
+        await loadDocuments();
+      } catch (err) {
+        showOutput(`Error: ${err.message}`);
+      }
+    }
+
+    async function uploadDoc() {
+      try {
+        const title = document.getElementById("doc-title").value;
+        const fileInput = document.getElementById("doc-file");
+        if (!fileInput.files.length) throw new Error("Choose a file first.");
+        const form = new FormData();
+        form.append("title", title);
+        form.append("file", fileInput.files[0]);
+        const data = await api("/api/documents/", { method: "POST", body: form });
+        showOutput(data);
+        fileInput.value = "";
+        await loadDocuments();
+      } catch (err) {
+        showOutput(`Error: ${err.message}`);
+      }
+    }
+
+    function renderDocRow(doc, isOwner) {
+      const safeId = doc.id;
+      return `
+        <div class="doc-item">
+          <div><strong>${doc.title}</strong> (${doc.original_filename}) — <code>${safeId}</code></div>
+          <div>Role/Permission: <strong>${doc.permission}</strong>${doc.owner ? ` | Owner: ${doc.owner}` : ""}</div>
+          <div class="row">
+            <button class="secondary" onclick="viewDoc('${safeId}')">View</button>
+            <button class="secondary" onclick="downloadDoc('${safeId}', '${doc.original_filename}')">Download</button>
+            ${isOwner ? `
+              <input id="share-user-${safeId}" type="text" placeholder="Username" style="width: 130px;" />
+              <select id="share-perm-${safeId}">
+                <option value="view">view</option>
+                <option value="download">download</option>
+              </select>
+              <button onclick="shareDoc('${safeId}')">Share</button>
+              <button class="danger" onclick="revokeDoc('${safeId}')">Revoke</button>
+              <button class="danger" onclick="deleteDoc('${safeId}')">Delete</button>
+            ` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadDocuments() {
+      try {
+        const data = await api("/api/documents/");
+        document.getElementById("auth-status").textContent = "Session active.";
+        const container = document.getElementById("documents-list");
+        const ownedHtml = (data.owned || []).map(d => renderDocRow(d, true)).join("");
+        const sharedHtml = (data.shared_with_me || []).map(d => renderDocRow(d, false)).join("");
+        container.innerHTML =
+          `<h3>Owned</h3>${ownedHtml || "<p>No owned documents.</p>"}` +
+          `<h3>Shared With Me</h3>${sharedHtml || "<p>No shared documents.</p>"}`;
+      } catch (err) {
+        document.getElementById("auth-status").textContent = "Not logged in.";
+      }
+    }
+
+    async function viewDoc(id) {
+      try {
+        const res = await api(`/api/documents/${id}/view/`);
+        if (res instanceof Response) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          window.open(url, "_blank");
+          showOutput(`Opened inline binary/file preview for ${id}.`);
+        } else {
+          showOutput(res);
+        }
+      } catch (err) {
+        showOutput(`View blocked/failed: ${err.message}`);
+      }
+    }
+
+    async function downloadDoc(id, filename) {
+      try {
+        const res = await api(`/api/documents/${id}/download/`);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename || "document";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showOutput(`Downloaded ${filename}`);
+      } catch (err) {
+        showOutput(`Download blocked/failed: ${err.message}`);
+      }
+    }
+
+    async function shareDoc(id) {
+      try {
+        const username = document.getElementById(`share-user-${id}`).value;
+        const permission = document.getElementById(`share-perm-${id}`).value;
+        const data = await api(`/api/documents/${id}/share/`, {
+          method: "POST",
+          body: JSON.stringify({ username, permission }),
+        });
+        showOutput(data);
+      } catch (err) {
+        showOutput(`Share failed: ${err.message}`);
+      }
+    }
+
+    async function revokeDoc(id) {
+      try {
+        const username = document.getElementById(`share-user-${id}`).value;
+        const data = await api(`/api/documents/${id}/revoke/`, {
+          method: "POST",
+          body: JSON.stringify({ username }),
+        });
+        showOutput(data);
+      } catch (err) {
+        showOutput(`Revoke failed: ${err.message}`);
+      }
+    }
+
+    async function deleteDoc(id) {
+      try {
+        await api(`/api/documents/${id}/`, { method: "DELETE" });
+        showOutput(`Deleted document ${id}`);
+        await loadDocuments();
+      } catch (err) {
+        showOutput(`Delete failed: ${err.message}`);
+      }
+    }
+
+    async function loadAuditLogs() {
+      try {
+        const docId = document.getElementById("audit-doc-id").value.trim();
+        const query = docId ? `?document_id=${encodeURIComponent(docId)}` : "";
+        const data = await api(`/api/audit-logs/${query}`);
+        document.getElementById("audit-box").textContent = JSON.stringify(data.results, null, 2);
+      } catch (err) {
+        document.getElementById("audit-box").textContent = `Audit log error: ${err.message}`;
+      }
+    }
+
+    loadDocuments();
+  </script>
+</body>
+</html>
