@@ -138,3 +138,30 @@ class TrustVaultSecurityGatesTests(APITestCase):
         )
         res_large = self.client.post("/api/documents/", {"title": "Too Big", "file": oversized_file}, format="multipart")
         self.assertEqual(res_large.status_code, status.HTTP_400_BAD_REQUEST)
+    def test_owned_document_includes_active_shares_only_for_owner(self):
+        self.client.force_authenticate(user=self.owner)
+        share_res = self.client.post(
+            f"/api/documents/{self.doc_id}/share/",
+            {"username": "bob", "permission": "view"},
+            format="json",
+        )
+        self.assertEqual(share_res.status_code, status.HTTP_201_CREATED)
+
+        list_res = self.client.get("/api/documents/")
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+
+        owned_doc = next(
+            (item for item in list_res.data["owned"] if item["id"] == str(self.doc_id)),
+            None,
+        )
+        self.assertIsNotNone(owned_doc)
+        self.assertIn("active_shares", owned_doc)
+        self.assertEqual(len(owned_doc["active_shares"]), 1)
+        self.assertEqual(owned_doc["active_shares"][0]["username"], "bob")
+        self.assertEqual(owned_doc["active_shares"][0]["permission"], "view")
+        self.assertIn("granted_at", owned_doc["active_shares"][0])
+
+        self.client.force_authenticate(user=self.outsider)
+        outsider_res = self.client.get("/api/documents/")
+        self.assertEqual(outsider_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(outsider_res.data["owned"], [])
