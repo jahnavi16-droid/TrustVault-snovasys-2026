@@ -10,3 +10,17 @@
   - *Mitigation:* Enforce owner/admin checks server-side before mutating or returning audit logs.
 - **T5 (Audit Trail Tampering or Duplicates - G5):** Someone tries to edit/delete audit entries or trigger duplicate entries for one action.
   - *Mitigation:* Expose no update/delete routes for audit logs, enforce append-only model guards, and record one entry per verified action.
+
+## Security Hardening & Threat Mitigations
+
+### 1. Malicious, Empty, or Oversized File Uploads
+* **Threat:** Attackers upload executables/disallowed file types, empty payloads, or oversized files to exhaust disk space or introduce unsafe files.
+* **Mitigation:** Enforced validation in `vault/services.py` (`upload_document`) rejecting empty files, files larger than **10 MB**, and extensions outside the configured allowlist (such as `.pdf`, `.png`, `.jpg`, `.jpeg`, `.txt`, etc.), verified by automated tests in `vault/tests.py`.
+
+### 2. Request Flooding & Abuse
+* **Threat:** Unauthenticated scanners or authenticated clients flood API endpoints with high-rate requests.
+* **Mitigation:** Configured Django REST Framework throttling in `config/settings.py` with rate limits of **60 requests/hour** for anonymous users (`anon`) and **600 requests/hour** for authenticated users (`user`).
+
+### 3. Share Metadata Exposure
+* **Threat:** Non-owners or shared viewers inspect active sharing relationships on documents they do not own.
+* **Mitigation:** Updated `DocumentListCreateView.get` in `vault/views.py` to populate `active_shares` (`username`, `permission`, `granted_at` for non-revoked shares) exclusively for documents owned by `request.user`.

@@ -72,23 +72,34 @@ class LogoutView(APIView):
 
 class DocumentListCreateView(APIView):
     def get(self, request):
-        owned_docs = Document.objects.filter(owner=request.user)
+        owned_docs = Document.objects.filter(owner=request.user).prefetch_related("shares__shared_with")
         active_shares = DocumentShare.objects.filter(
             shared_with=request.user,
             revoked_at__isnull=True,
         ).select_related("document", "document__owner")
 
-        owned_data = [
-            {
-                "id": str(doc.id),
-                "title": doc.title,
-                "original_filename": doc.original_filename,
-                "file_size": doc.file_size,
-                "permission": "owner",
-                "created_at": doc.created_at,
-            }
-            for doc in owned_docs
-        ]
+        owned_data = []
+        for doc in owned_docs:
+            doc_active_shares = [
+                {
+                    "username": share.shared_with.username,
+                    "permission": share.permission,
+                    "granted_at": share.created_at.isoformat(),
+                }
+                for share in doc.shares.all()
+                if share.revoked_at is None
+            ]
+            owned_data.append(
+                {
+                    "id": str(doc.id),
+                    "title": doc.title,
+                    "original_filename": doc.original_filename,
+                    "file_size": doc.file_size,
+                    "permission": "owner",
+                    "created_at": doc.created_at,
+                    "active_shares": doc_active_shares,
+                }
+            )
 
         shared_data = [
             {

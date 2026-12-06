@@ -120,3 +120,21 @@ class TrustVaultSecurityGatesTests(APITestCase):
             entry.save()
         with self.assertRaises(ValidationError):
             entry.delete()
+    def test_upload_rejects_disallowed_extension_empty_or_oversized_file(self):
+        self.client.force_authenticate(user=self.owner)
+
+        bad_ext = SimpleUploadedFile("payload.exe", b"MZ\x90\x00", content_type="application/octet-stream")
+        res_ext = self.client.post("/api/documents/", {"title": "Bad Ext", "file": bad_ext}, format="multipart")
+        self.assertEqual(res_ext.status_code, status.HTTP_400_BAD_REQUEST)
+
+        empty_file = SimpleUploadedFile("empty.txt", b"", content_type="text/plain")
+        res_empty = self.client.post("/api/documents/", {"title": "Empty", "file": empty_file}, format="multipart")
+        self.assertEqual(res_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        oversized_file = SimpleUploadedFile(
+            "large.txt",
+            b"a" * (10 * 1024 * 1024 + 1),
+            content_type="text/plain",
+        )
+        res_large = self.client.post("/api/documents/", {"title": "Too Big", "file": oversized_file}, format="multipart")
+        self.assertEqual(res_large.status_code, status.HTTP_400_BAD_REQUEST)

@@ -8,6 +8,19 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from .models import AuditLog, Document, DocumentShare
 
 User = get_user_model()
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+ALLOWED_UPLOAD_EXTENSIONS = {
+    ".pdf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".txt",
+    ".csv",
+    ".md",
+    ".doc",
+    ".docx",
+}
 
 
 def record_audit(actor, action, document=None, target_user=None):
@@ -84,29 +97,48 @@ def get_document_file_path(doc):
 
 
 @transaction.atomic
+@transaction.atomic
 def upload_document(owner, title, uploaded_file):
     if not uploaded_file:
         raise ValidationError("A file is required.")
+
+    file_size = getattr(uploaded_file, "size", 0) or 0
+    if file_size <= 0:
+        raise ValidationError("Uploaded file is empty.")
+    if file_size > MAX_UPLOAD_BYTES:
+        raise ValidationError("File size exceeds the 10 MB limit.")
+
+    ext = os.path.splitext(uploaded_file.name or "")[1].lower()
+    if ext not in ALLOWED_UPLOAD_EXTENSIONS:
+        raise ValidationError(f"Unsupported file type '{ext or 'unknown'}'.")
 
     os.makedirs(settings.VAULT_STORAGE_ROOT, exist_ok=True)
     stored_name = f"{uuid.uuid4().hex}.bin"
     full_path = os.path.join(settings.VAULT_STORAGE_ROOT, stored_name)
 
-    with open(full_path, "wb") as dest:
-        for chunk in uploaded_file.chunks():
-            dest.write(chunk)
+    written_bytes = 0
+    try:
+        with open(full_path, "wb") as dest:
+            for chunk in uploaded_file.chunks():
+                written_bytes += len(chunk)
+                if written_bytes > MAX_UPLOAD_BYTES:
+                    raise ValidationError("File size exceeds the 10 MB limit.")
+                dest.write(chunk)
+    except Exception:
+        if os.path.exists(full_path):
+            os.remove(full_path)
+        raise
 
     doc = Document.objects.create(
         owner=owner,
-        title=title.strip() or uploaded_file.name,
+        title=(title or "").strip() or uploaded_file.name,
         stored_filename=stored_name,
         original_filename=uploaded_file.name,
         content_type=getattr(uploaded_file, "content_type", "") or "application/octet-stream",
-        file_size=uploaded_file.size,
+        file_size=written_bytes,
     )
     record_audit(actor=owner, action=AuditLog.Action.UPLOAD, document=doc)
     return doc
-
 
 @transaction.atomic
 def share_document(actor, doc_id, target_username, permission):
