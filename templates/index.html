@@ -3,63 +3,404 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TrustVault</title>
+  <title>TrustVault — Zero-Trust Document Sharing</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; background: #f8fafc; color: #0f172a; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
-    .row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
-    input, select, button { padding: 0.45rem 0.7rem; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 0.9rem; }
-    button { background: #0f172a; color: #fff; border: none; cursor: pointer; }
-    button.secondary { background: #475569; }
-    button.danger { background: #b91c1c; }
-    pre { background: #0f172a; color: #e2e8f0; padding: 0.75rem; border-radius: 6px; overflow-x: auto; font-size: 0.82rem; }
-    .doc-item { border-top: 1px solid #e2e8f0; padding-top: 0.75rem; margin-top: 0.75rem; }
+    :root {
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --primary: #0f172a;
+      --primary-hover: #1e293b;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --secondary: #475569;
+      --secondary-hover: #334155;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --danger-soft: #fee2e2;
+      --success-soft: #dcfce7;
+      --success-text: #166534;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+
+    /* Top Header */
+    .topbar {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 1.1rem 1.5rem;
+    }
+
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .brand-tag {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .brand p {
+      margin: 0.25rem 0 0;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+    }
+
+    .session-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.4rem 0.85rem;
+      border-radius: 999px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text-main);
+    }
+
+    .session-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2563eb;
+    }
+
+    /* 2-Column Layout */
+    .layout {
+      max-width: 1200px;
+      margin: 1.5rem auto 2.5rem;
+      padding: 0 1.5rem;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.35rem;
+      box-shadow: var(--shadow);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding-bottom: 0.7rem;
+      margin-bottom: 0.9rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-header h2 {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+
+    /* Inputs & Buttons */
+    .stack-form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    input,
+    select {
+      padding: 0.52rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      font-size: 0.9rem;
+      background: #fff;
+      color: var(--text-main);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .stack-form input {
+      width: 100%;
+    }
+
+    input:focus,
+    select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+
+    button {
+      padding: 0.5rem 0.85rem;
+      border-radius: 8px;
+      border: none;
+      background: var(--primary);
+      color: #fff;
+      font-size: 0.875rem;
+      font-weight: 550;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    button:hover {
+      background: var(--primary-hover);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button.secondary {
+      background: var(--secondary);
+    }
+
+    button.secondary:hover {
+      background: var(--secondary-hover);
+    }
+
+    button.danger {
+      background: var(--danger);
+    }
+
+    button.danger:hover {
+      background: var(--danger-hover);
+    }
+
+    /* Documents List */
+    .section-label {
+      margin: 1rem 0 0.5rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .section-label:first-child {
+      margin-top: 0;
+    }
+
+    .doc-item {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .doc-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.5rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .doc-title {
+      font-size: 0.98rem;
+      font-weight: 650;
+    }
+
+    .doc-filename {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+    }
+
+    .doc-uuid {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.76rem;
+      background: #e2e8f0;
+      padding: 0.15rem 0.45rem;
+      border-radius: 5px;
+      color: #334155;
+    }
+
+    .doc-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-bottom: 0.65rem;
+    }
+
+    .perm-badge {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      background: var(--success-soft);
+      color: var(--success-text);
+    }
+
+    .share-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+      padding-top: 0.55rem;
+      border-top: 1px dashed #cbd5e1;
+      margin-top: 0.55rem;
+    }
+
+    .empty-note {
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      margin: 0.25rem 0 0.75rem;
+    }
+
+    /* Terminal Output & Audit Log */
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 0.9rem 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      margin: 0;
+      max-height: 320px;
+    }
   </style>
 </head>
 <body>
-  <h1>TrustVault</h1>
-  <p>Zero-trust document sharing with server-enforced view/download permissions, immediate revocation, and append-only audit logs.</p>
-
-  <div class="card">
-    <h2>Account</h2>
-    <div id="auth-status">Checking session...</div>
-    <div class="row">
-      <input id="auth-username" type="text" placeholder="Username" />
-      <input id="auth-password" type="password" placeholder="Password (min 8 chars)" />
-      <button onclick="authAction('login')">Log In</button>
-      <button class="secondary" onclick="authAction('signup')">Sign Up</button>
-      <button class="secondary" onclick="authAction('logout')">Log Out</button>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>TrustVault <span class="brand-tag">Zero-Trust</span></h1>
+        <p>Server-enforced view/download permissions, immediate revocation, and append-only audit logs.</p>
+      </div>
+      <div class="session-pill">
+        <span class="session-dot"></span>
+        <span id="auth-status">Checking session...</span>
+      </div>
     </div>
-  </div>
+  </header>
 
-  <div class="card">
-    <h2>Upload Document</h2>
-    <div class="row">
-      <input id="doc-title" type="text" placeholder="Document title" />
-      <input id="doc-file" type="file" />
-      <button onclick="uploadDoc()">Upload</button>
+  <main class="layout">
+    <!-- Left Column: Account & Upload -->
+    <div class="column">
+      <section class="card">
+        <div class="card-header">
+          <h2>Account</h2>
+        </div>
+        <div class="stack-form">
+          <input id="auth-username" type="text" placeholder="Username" />
+          <input id="auth-password" type="password" placeholder="Password (min 8 chars)" />
+          <div class="row">
+            <button onclick="authAction('login')">Log In</button>
+            <button class="secondary" onclick="authAction('signup')">Sign Up</button>
+            <button class="secondary" onclick="authAction('logout')">Log Out</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h2>Upload Document</h2>
+        </div>
+        <div class="stack-form">
+          <input id="doc-title" type="text" placeholder="Document title" />
+          <input id="doc-file" type="file" />
+          <div class="row">
+            <button onclick="uploadDoc()">Upload Document</button>
+          </div>
+        </div>
+      </section>
     </div>
-  </div>
 
-  <div class="card">
-    <h2>Documents</h2>
-    <button class="secondary" onclick="loadDocuments()">Refresh Documents</button>
-    <div id="documents-list"></div>
-  </div>
+    <!-- Right Column: Documents, Viewer / Output, Audit Log -->
+    <div class="column">
+      <section class="card">
+        <div class="card-header">
+          <h2>Documents</h2>
+          <button class="secondary" onclick="loadDocuments()">Refresh Documents</button>
+        </div>
+        <div id="documents-list"></div>
+      </section>
 
-  <div class="card">
-    <h2>Viewer / Output</h2>
-    <pre id="output-box">Ready.</pre>
-  </div>
+      <section class="card">
+        <div class="card-header">
+          <h2>Viewer / Output</h2>
+        </div>
+        <pre id="output-box">Ready.</pre>
+      </section>
 
-  <div class="card">
-    <h2>Audit Log</h2>
-    <div class="row">
-      <input id="audit-doc-id" type="text" placeholder="Optional Document UUID" style="width: 300px;" />
-      <button class="secondary" onclick="loadAuditLogs()">Load Audit Logs</button>
+      <section class="card">
+        <div class="card-header">
+          <h2>Audit Log</h2>
+        </div>
+        <div class="row" style="margin-bottom: 0.75rem;">
+          <input id="audit-doc-id" type="text" placeholder="Optional Document UUID" style="flex: 1; min-width: 240px;" />
+          <button class="secondary" onclick="loadAuditLogs()">Load Audit Logs</button>
+        </div>
+        <pre id="audit-box">No logs loaded yet.</pre>
+      </section>
     </div>
-    <pre id="audit-box">No logs loaded yet.</pre>
-  </div>
+  </main>
 
   <script>
     function getCookie(name) {
@@ -137,13 +478,24 @@
       const safeId = doc.id;
       return `
         <div class="doc-item">
-          <div><strong>${doc.title}</strong> (${doc.original_filename}) — <code>${safeId}</code></div>
-          <div>Role/Permission: <strong>${doc.permission}</strong>${doc.owner ? ` | Owner: ${doc.owner}` : ""}</div>
+          <div class="doc-top">
+            <div>
+              <span class="doc-title">${doc.title}</span>
+              <span class="doc-filename">(${doc.original_filename})</span>
+            </div>
+            <code class="doc-uuid">${safeId}</code>
+          </div>
+          <div class="doc-meta">
+            <span>Permission: <span class="perm-badge">${doc.permission}</span></span>
+            ${doc.owner ? `<span>Owner: <strong>${doc.owner}</strong></span>` : ""}
+          </div>
           <div class="row">
             <button class="secondary" onclick="viewDoc('${safeId}')">View</button>
             <button class="secondary" onclick="downloadDoc('${safeId}', '${doc.original_filename}')">Download</button>
-            ${isOwner ? `
-              <input id="share-user-${safeId}" type="text" placeholder="Username" style="width: 130px;" />
+          </div>
+          ${isOwner ? `
+            <div class="share-controls">
+              <input id="share-user-${safeId}" type="text" placeholder="Username" style="width: 140px;" />
               <select id="share-perm-${safeId}">
                 <option value="view">view</option>
                 <option value="download">download</option>
@@ -151,8 +503,8 @@
               <button onclick="shareDoc('${safeId}')">Share</button>
               <button class="danger" onclick="revokeDoc('${safeId}')">Revoke</button>
               <button class="danger" onclick="deleteDoc('${safeId}')">Delete</button>
-            ` : ""}
-          </div>
+            </div>
+          ` : ""}
         </div>
       `;
     }
@@ -165,8 +517,8 @@
         const ownedHtml = (data.owned || []).map(d => renderDocRow(d, true)).join("");
         const sharedHtml = (data.shared_with_me || []).map(d => renderDocRow(d, false)).join("");
         container.innerHTML =
-          `<h3>Owned</h3>${ownedHtml || "<p>No owned documents.</p>"}` +
-          `<h3>Shared With Me</h3>${sharedHtml || "<p>No shared documents.</p>"}`;
+          `<div class="section-label">Owned</div>${ownedHtml || '<p class="empty-note">No owned documents.</p>'}` +
+          `<div class="section-label">Shared With Me</div>${sharedHtml || '<p class="empty-note">No shared documents.</p>'}`;
       } catch (err) {
         document.getElementById("auth-status").textContent = "Not logged in.";
       }
