@@ -6,14 +6,19 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-change-in-production")
-DEBUG = os.environ.get("DJANGO_DEBUG", "True").lower() == "true"
-ALLOWED_HOSTS = [
-    h.strip()
-    for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
-    if h.strip()
-]
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or os.environ.get("SECRET_KEY", "dev-only-change-in-production")
+DEBUG = (os.environ.get("DJANGO_DEBUG") or os.environ.get("DEBUG", "True")).lower() == "true"
 
+raw_hosts = (
+    os.environ.get("DJANGO_ALLOWED_HOSTS")
+    or os.environ.get("ALLOWED_HOSTS")
+    or "127.0.0.1,localhost"
+)
+ALLOWED_HOSTS = [h.strip() for h in raw_hosts.split(",") if h.strip()]
+
+render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+if render_host and render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(render_host)
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
